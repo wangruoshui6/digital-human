@@ -1,7 +1,10 @@
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Request
+
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -24,7 +27,8 @@ app.include_router(auth.router)
 app.include_router(avatar.router, dependencies=[Depends(get_current_admin)])
 app.include_router(dashboard.router, dependencies=[Depends(get_current_admin)])
 app.include_router(knowledge.router, dependencies=[Depends(get_current_admin)])
-app.include_router(report.router, dependencies=[Depends(get_current_admin)])
+# 评分接口对游客开放；insights / ai-summary 在路由函数内单独鉴权
+app.include_router(report.router)
 
 
 # ── LiveTalking 代理 ──
@@ -43,7 +47,7 @@ async def proxy_lt(request: Request, path: str):
     body = await request.body()
     headers = {k: v for k, v in request.headers.items() if k.lower() not in ("host", "content-length")}
     try:
-        async with httpx.AsyncClient(timeout=30.0) as c:
+        async with httpx.AsyncClient(timeout=30.0, trust_env=False) as c:
             r = await c.request(request.method, url, headers=headers, content=body or None)
     except httpx.RequestError as exc:
         # LiveTalking 未启动/不可达时，返回结构化 JSON 而不是纯文本 500，
@@ -62,6 +66,28 @@ async def proxy_lt(request: Request, path: str):
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+_ADMIN_FRONT = Path(__file__).resolve().parent.parent.parent / "frontend"
+
+
+def _html(name: str) -> Response:
+    return Response(
+        content=(_ADMIN_FRONT / name).read_text(encoding="utf-8"),
+        media_type="text/html; charset=utf-8",
+    )
+
+
+@app.get("/admin")
+@app.get("/admin/")
+def admin_page():
+    return _html("index.html")
+
+
+@app.get("/login.html")
+@app.get("/admin/login.html")
+def admin_login_page():
+    return _html("login.html")
 
 
 frontend = Path(__file__).resolve().parent.parent.parent / "frontend"

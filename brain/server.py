@@ -381,7 +381,7 @@ DEFAULT_EDGE_VOICE = "Cherry"  # cosyvoice:* refaudio 统一替换为此（Qwen 
 async def _cosyvoice_speak_bg(clone: str, sid: str, text: str):
     """后台异步：CosyVoice 合成 → /humanaudio 推送。"""
     try:
-        async with httpx.AsyncClient(timeout=120.0) as _c:
+        async with httpx.AsyncClient(timeout=120.0, trust_env=False) as _c:
             r = await _c.post(f"{COSY_BASE}/v1/audio/speech",
                               json={"input": text, "voice": clone})
             if r.status_code != 200:
@@ -459,16 +459,22 @@ async def proxy_lt(request: Request, path: str):
     qs = str(request.url.query)
     if qs: url += "?" + qs
     headers = {k: v for k, v in request.headers.items() if k.lower() not in ("host", "content-length")}
-    async with httpx.AsyncClient(timeout=30.0) as c:
+    async with httpx.AsyncClient(timeout=30.0, trust_env=False) as c:
         try:
             r = await c.request(request.method, url, headers=headers, content=body or None)
             print(f"[PROXY] {request.method} {url} → {r.status_code}", flush=True)
+            if r.status_code == 502 and not r.content:
+                return Response(
+                    content=_json.dumps({"sdp": "", "msg": "数字人服务未启动（请先启动 LiveTalking 8010 端口）"}, ensure_ascii=False),
+                    status_code=502,
+                    media_type="application/json",
+                )
             return Response(content=r.content, status_code=r.status_code, headers=dict(r.headers))
         except Exception as e:
             print(f"[PROXY] ERROR {request.method} {url}: {e}", flush=True)
             import json
             return Response(
-                content=json.dumps({"sdp": "", "msg": f"数字人服务未启动: {e}"}),
+                content=json.dumps({"sdp": "", "msg": f"数字人服务未启动（8010 端口未监听）: {e}"}, ensure_ascii=False),
                 status_code=502,
                 media_type="application/json"
             )
@@ -486,7 +492,7 @@ async def proxy_tts(request: Request, path: str):
         url += "?" + qs
     body = await request.body()
     headers = {k: v for k, v in request.headers.items() if k.lower() not in ("host", "content-length")}
-    async with httpx.AsyncClient(timeout=120.0) as c:
+    async with httpx.AsyncClient(timeout=120.0, trust_env=False) as c:
         try:
             r = await c.request(request.method, url, headers=headers, content=body or None)
             print(f"[PROXY-TTS] {request.method} {url} → {r.status_code}", flush=True)

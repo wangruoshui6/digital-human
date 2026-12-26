@@ -10,6 +10,7 @@ from pathlib import Path
 import requests
 
 _ACTIVE_CONFIG: dict | None = None
+_LOCAL_NO_PROXY = {"http": None, "https": None}
 
 
 def _get_active_voice() -> str:
@@ -41,14 +42,16 @@ def send_text(text: str, sessionid: str) -> bool:
         clone_name = voice.replace('cosyvoice:', '')
         try:
             r = requests.post('http://127.0.0.1:8091/v1/audio/speech',
-                              json={'input': text, 'voice': clone_name}, timeout=60)
+                              json={'input': text, 'voice': clone_name}, timeout=60,
+                              proxies=_LOCAL_NO_PROXY)
             if r.status_code != 200:
                 print(f"[BRIDGE] TTS 失败 ({clone_name}): {r.status_code}", flush=True)
                 return False
             print(f"[BRIDGE] TTS 完成 ({clone_name}): {len(r.content)} bytes", flush=True)
             files = {'file': ('tts.wav', r.content, 'audio/wav')}
             r2 = requests.post(f"{_base_url()}/humanaudio",
-                               data={'sessionid': sessionid}, files=files, timeout=15)
+                               data={'sessionid': sessionid}, files=files, timeout=15,
+                               proxies=_LOCAL_NO_PROXY)
             if r2.status_code != 200:
                 print(f"[BRIDGE] /humanaudio 失败: {r2.status_code}", flush=True)
                 return False
@@ -63,7 +66,7 @@ def send_text(text: str, sessionid: str) -> bool:
         r = requests.post(f"{_base_url()}/human",
             json={'text': text, 'type': 'echo', 'sessionid': sessionid,
                   'tts': {'voice': voice, 'ref_file': voice}},
-            timeout=10)
+            timeout=10, proxies=_LOCAL_NO_PROXY)
         ok = r.status_code == 200 and r.json().get("code", -1) == 0
         if not ok:
             print(f"[SEND] /human 失败: {r.status_code} {r.text[:200]}", flush=True)
@@ -82,6 +85,7 @@ def interrupt_talk(sessionid: str) -> bool:
             f"{_base_url()}/interrupt_talk",
             json={"sessionid": sessionid},
             timeout=3,
+            proxies=_LOCAL_NO_PROXY,
         )
         return r.status_code == 200
     except Exception:
