@@ -58,11 +58,11 @@ def send_text(text: str, sessionid: str) -> bool:
             print(f"[BRIDGE] 异常: {e}", flush=True)
             return False
 
-    # edge-tts 音色走 LiveTalking
+    # edge-tts / QwenTTS 音色走 LiveTalking（同时传 voice 与 ref_file 兼容不同版本）
     try:
         r = requests.post(f"{_base_url()}/human",
             json={'text': text, 'type': 'echo', 'sessionid': sessionid,
-                  'tts': {'ref_file': voice}},
+                  'tts': {'voice': voice, 'ref_file': voice}},
             timeout=10)
         ok = r.status_code == 200 and r.json().get("code", -1) == 0
         if not ok:
@@ -70,6 +70,21 @@ def send_text(text: str, sessionid: str) -> bool:
         return ok
     except Exception as e:
         print(f"[SEND] 异常: {e}", flush=True)
+        return False
+
+
+def interrupt_talk(sessionid: str) -> bool:
+    """打断当前数字人播报（Barge-in），避免游客新提问与旧语音重叠。"""
+    if not sessionid:
+        return False
+    try:
+        r = requests.post(
+            f"{_base_url()}/interrupt_talk",
+            json={"sessionid": sessionid},
+            timeout=3,
+        )
+        return r.status_code == 200
+    except Exception:
         return False
 
 

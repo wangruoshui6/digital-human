@@ -1,0 +1,63 @@
+{
+  "_comment": "灵山胜境轻量级景区知识图谱（无需 Neo4j，支持室内外替代、适老、演艺、餐饮邻近与典故多跳推理）。",
+  "nodes": [
+    {"id": "灵山大佛", "type": "spot", "indoor": false, "elderly_friendly": false, "zone": "大佛核心区", "summary": "通高88米的露天青铜释迦牟尼立像，登顶需攀爬台阶（老人可于广场远观或乘坐电梯辅助）。"},
+    {"id": "梵宫", "type": "spot", "indoor": true, "elderly_friendly": true, "zone": "梵宫演艺区", "summary": "集木雕、壁画、琉璃与穹顶光影于一体的室内佛教艺术殿堂，适合避雨与老人参观。"},
+    {"id": "五印坛城", "type": "spot", "indoor": true, "elderly_friendly": true, "zone": "藏传文化区", "summary": "藏传佛教风格室内建筑，展示唐卡、曼陀罗与转经筒文化，避雨与文化体验俱佳。"},
+    {"id": "九龙灌浴", "type": "spot", "indoor": false, "elderly_friendly": true, "zone": "中心广场区", "summary": "大型动态青铜音乐喷泉表演广场，平地开阔，适合全家与亲子观看。"},
+    {"id": "拈花湾", "type": "spot", "indoor": false, "elderly_friendly": true, "zone": "拈花湾禅意小镇", "summary": "太湖畔禅意文旅小镇，以唐风宋韵街巷、花海与夜间灯光演艺著称。"},
+    {"id": "天下第一掌", "type": "spot", "indoor": false, "elderly_friendly": true, "zone": "大佛核心区", "summary": "按灵山大佛右手原大复制的祈福雕塑，位于大佛广场附近，平地可达。"},
+    {"id": "曼飞龙塔", "type": "spot", "indoor": false, "elderly_friendly": true, "zone": "大佛核心区", "summary": "南传上座部佛教白色群塔景观，拍照出片。"},
+    {"id": "灵山博物馆", "type": "spot", "indoor": true, "elderly_friendly": true, "zone": "中心广场区", "summary": "室内佛教历史与文物展陈空间，空调恒温、动线平缓，适合避雨与老人慢逛。"},
+    {"id": "百子戏弥勒", "type": "spot", "indoor": false, "elderly_friendly": true, "zone": "中心广场区", "summary": "大型青铜弥勒群像雕塑，寓意吉祥喜乐，深受亲子家庭欢迎。"},
+    {"id": "阿育王柱", "type": "spot", "indoor": false, "elderly_friendly": true, "zone": "中心广场区", "summary": "古印度风格纪念石柱雕塑，毗邻中心广场，适合历史人文打卡。"},
+    {"id": "灵山花海", "type": "spot", "indoor": false, "elderly_friendly": true, "zone": "生态休闲区", "summary": "四季花卉景观带，视野开阔，适合休闲漫步与拍照。"},
+    {"id": "禅意小镇", "type": "spot", "indoor": false, "elderly_friendly": true, "zone": "拈花湾禅意小镇", "summary": "融合禅意手作、茶歇与慢生活体验的特色街区。"},
+
+    {"id": "灵山素斋馆", "type": "facility", "zone": "梵宫演艺区", "summary": "提供景区特色素斋餐饮，靠近梵宫与中心广场。"},
+    {"id": "景区观光车", "type": "facility", "zone": "中心广场区", "summary": "连接大门、九龙灌浴、梵宫与大佛脚下，减轻老人步行负担。"},
+    {"id": "无障碍通道", "type": "facility", "zone": "梵宫演艺区", "summary": "梵宫、灵山博物馆与五印坛城均配有无障碍设施及电梯。"},
+
+    {"id": "灵山吉祥颂", "type": "show", "zone": "梵宫演艺区", "summary": "梵宫圣坛室内大型声光电演出（具体场次以景区当日公告为准）。"},
+    {"id": "九龙灌浴演出", "type": "show", "zone": "中心广场区", "summary": "室外广场音乐喷泉叙事演出（遇强降雨可能调整，以当日公告为准）。"},
+    {"id": "禅行灯光秀", "type": "show", "zone": "拈花湾禅意小镇", "summary": "拈花湾夜间水幕与建筑灯光演艺（以当日公告为准）。"},
+
+    {"id": "佛教艺术与典故", "type": "theme", "summary": "聚焦造像规制、唐卡、壁画与历史典故。"},
+    {"id": "祈福与家庭休闲", "type": "theme", "summary": "聚焦摸佛手、观演艺、轻松漫步。"},
+    {"id": "禅意摄影与夜游", "type": "theme", "summary": "聚焦唐风建筑、花海与夜间灯光。"}
+  ],
+  "edges": [
+    {"src": "灵山大佛", "rel": "rain_alt", "dst": "梵宫", "note": "雨天可优先转入室内梵宫参观"},
+    {"src": "九龙灌浴", "rel": "rain_alt", "dst": "灵山博物馆", "note": "强降雨室外停演时可转入相邻的灵山博物馆"},
+    {"src": "灵山花海", "rel": "rain_alt", "dst": "五印坛城", "note": "雨天可改逛室内五印坛城"},
+    {"src": "拈花湾", "rel": "rain_alt", "dst": "梵宫", "note": "雨天日间建议优先室内梵宫与博物馆"},
+
+    {"src": "梵宫", "rel": "hosts_show", "dst": "灵山吉祥颂"},
+    {"src": "九龙灌浴", "rel": "hosts_show", "dst": "九龙灌浴演出"},
+    {"src": "拈花湾", "rel": "hosts_show", "dst": "禅行灯光秀"},
+
+    {"src": "梵宫", "rel": "near_facility", "dst": "灵山素斋馆", "note": "参观完梵宫即可就近体验素斋"},
+    {"src": "梵宫", "rel": "near_facility", "dst": "无障碍通道"},
+    {"src": "灵山博物馆", "rel": "near_facility", "dst": "无障碍通道"},
+    {"src": "五印坛城", "rel": "near_facility", "dst": "无障碍通道"},
+    {"src": "灵山大佛", "rel": "served_by", "dst": "景区观光车", "note": "老人建议乘观光车直达广场后远观"},
+    {"src": "九龙灌浴", "rel": "served_by", "dst": "景区观光车"},
+
+    {"src": "灵山大佛", "rel": "belongs_theme", "dst": "佛教艺术与典故"},
+    {"src": "梵宫", "rel": "belongs_theme", "dst": "佛教艺术与典故"},
+    {"src": "五印坛城", "rel": "belongs_theme", "dst": "佛教艺术与典故"},
+    {"src": "灵山博物馆", "rel": "belongs_theme", "dst": "佛教艺术与典故"},
+    {"src": "阿育王柱", "rel": "belongs_theme", "dst": "佛教艺术与典故"},
+
+    {"src": "天下第一掌", "rel": "belongs_theme", "dst": "祈福与家庭休闲"},
+    {"src": "百子戏弥勒", "rel": "belongs_theme", "dst": "祈福与家庭休闲"},
+    {"src": "九龙灌浴", "rel": "belongs_theme", "dst": "祈福与家庭休闲"},
+
+    {"src": "拈花湾", "rel": "belongs_theme", "dst": "禅意摄影与夜游"},
+    {"src": "禅意小镇", "rel": "belongs_theme", "dst": "禅意摄影与夜游"},
+    {"src": "灵山花海", "rel": "belongs_theme", "dst": "禅意摄影与夜游"},
+    {"src": "曼飞龙塔", "rel": "belongs_theme", "dst": "禅意摄影与夜游"},
+
+    {"src": "灵山大佛", "rel": "replicated_as", "dst": "天下第一掌", "note": "天下第一掌为灵山大佛右手原大复制品（高11.7米）"}
+  ]
+}

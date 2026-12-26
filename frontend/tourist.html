@@ -693,11 +693,91 @@ function sendText() {
   if (img) body.image_base64 = img;
   fetch('/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     .then(function(r) { return r.json(); }).then(function(d) {
-      removeTyping(); addMsg('ai', d.reply);
+      removeTyping();
+      addMsg('ai', d.reply);
+      appendAiMetaPanel(d);
       if (d.landmark && d.lat && d.lng) showLocationPin(d.lat, d.lng, d.landmark, d.reply);
+      else if (d.route_plan && d.route_plan.route && d.route_plan.route.length) showRouteOnMap(d.route_plan);
       showRatingBar();
     })
-    .catch(function() { removeTyping(); addMsg('ai', t('sorry')); });
+    .catch(function() { removeTyping(); addMsg('ai', LANG === 'zh' ? '抱歉，服务暂时不可用，请稍后重试。' : 'Sorry, service is temporarily unavailable.'); });
+}
+
+function interruptAvatar() {
+  if (!sessionid) return;
+  fetch('/avatar/interrupt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionid: sessionid }) }).catch(function(){});
+}
+
+function _escHtml(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function appendAiMetaPanel(d) {
+  var cits = (d && d.citations) || [];
+  var tools = (d && d.tool_trace) || [];
+  var rp = d && d.route_plan;
+  var timings = (d && d.stage_timings) || {};
+  if (!cits.length && !tools.length && !(rp && rp.route && rp.route.length)) return;
+  var host = document.getElementById('chatMessages') || document.querySelector('.chat-messages');
+  if (!host) return;
+  var wrap = document.createElement('div');
+  wrap.style.cssText = 'margin:-4px 0 10px 4px;padding:8px 10px;border-radius:8px;background:#f4f7f6;border:1px solid #d7e4e0;font-size:12px;color:#335;';
+  var html = '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">';
+  if (tools.length) {
+    html += '<span style="font-weight:600;color:#0e8a8a">🧠 调度轨迹:</span>';
+    tools.forEach(function(tl) {
+      html += '<span style="padding:1px 6px;border-radius:10px;background:#e6f4f4;color:#0f4c5c">' + _escHtml(tl.tool) + '</span>';
+    });
+  }
+  if (d.confidence) {
+    var cc = d.confidence === 'high' ? '#2e7d32' : (d.confidence === 'low' ? '#c62828' : '#ef6c00');
+    html += '<span style="margin-left:auto;color:' + cc + ';font-weight:600">置信度: ' + _escHtml(d.confidence) + '</span>';
+  }
+  if (d.latency_sec !== undefined) {
+    html += '<span style="color:#667">' + _escHtml(d.latency_sec) + 's</span>';
+  }
+  html += '<button onclick="interruptAvatar()" style="margin-left:6px;border:1px solid #ccc;background:#fff;border-radius:8px;padding:1px 6px;cursor:pointer;font-size:11px">⏹ 打断</button></div>';
+  if (rp && rp.route && rp.route.length) {
+    html += '<div style="margin-top:5px;color:#2c4a3e">🗺 空间优化步行约 <b>' + _escHtml(rp.walk_km || 0) + ' km</b>（约 ' + _escHtml(rp.walk_min || 0) + ' 分钟）：' +
+      rp.route.map(function(p, i){ return (i+1) + '.' + _escHtml(p.name); }).join(' → ') + '</div>';
+  }
+  if (cits.length) {
+    html += '<details style="margin-top:5px"><summary style="cursor:pointer;color:#0e8a8a">📚 引用来源（' + cits.length + ' 条）</summary><div style="margin-top:4px;line-height:1.5">';
+    cits.slice(0, 4).forEach(function(c) {
+      html += '<div style="margin-bottom:3px">[' + c.index + '] <b>' + _escHtml(c.source) + '</b> (' + _escHtml(c.mode) + ' · ' + _escHtml(c.score) + ')：' + _escHtml(c.snippet) + '</div>';
+    });
+    html += '</div></details>';
+  }
+  wrap.innerHTML = html;
+  host.appendChild(wrap);
+  host.scrollTop = host.scrollHeight;
+}
+
+function showRouteOnMap(rp) {
+  var pts = (rp.route || []).filter(function(p){ return p.lat && p.lng; });
+  if (!pts.length || typeof L === 'undefined') return;
+  var bar = document.getElementById('locateMapBar');
+  if (!bar) return;
+  bar.style.display = 'block';
+  setTimeout(function() {
+    if (window._locateLeafletMap) window._locateLeafletMap.remove();
+    window._locateLeafletMap = L.map('locateMap', { attributionControl: false, zoomControl: false });
+    L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
+      subdomains: ['1','2','3','4'], maxZoom: 18
+    }).addTo(window._locateLeafletMap);
+    var latlngs = pts.map(function(p){ return [p.lat, p.lng]; });
+    L.polyline(latlngs, { color: '#0e8a8a', weight: 4, dashArray: '6 4' }).addTo(window._locateLeafletMap);
+    pts.forEach(function(p, idx) {
+      var bg = p.indoor ? '#0e8a8a' : '#0f2744';
+      var icon = L.divIcon({
+        html: '<div style="background:' + bg + ';color:#fff;width:24px;height:24px;border-radius:50%;text-align:center;line-height:24px;font-size:12px;font-weight:700;border:2px solid #fff">' + (idx + 1) + '</div>',
+        className: '', iconSize: [24, 24], iconAnchor: [12, 12],
+      });
+      L.marker([p.lat, p.lng], { icon: icon }).addTo(window._locateLeafletMap)
+        .bindPopup('<b>' + (idx + 1) + '. ' + _escHtml(p.name) + '</b><br>' + _escHtml(p.reason));
+    });
+    window._locateLeafletMap.fitBounds(latlngs, { padding: [22, 22] });
+  }, 300);
 }
 
 // ======== LOCATION PIN ON MAP ========
@@ -823,7 +903,7 @@ function poiDesc(p) { return t('poi_'+p.id+'_desc') || p.desc; }
 function renderPois() {
   var card = function(p) {
     var name = poiName(p);
-    var qrBase = window.location.hostname === 'localhost' ? 'http://192.168.5.171:8011' : window.location.origin;
+    var qrBase = window.location.origin;
     var qrUrl = qrBase + '/tourist?poi=' + p.id;
     var qrImg = 'https://api.qrserver.com/v1/create-qr-code/?size=60x60&data=' + encodeURIComponent(qrUrl);
     return '<div class="poi-card"><div class="poi-thumb ' + thumbClass(p.tags) + '" onclick="askAbout(\'' + name + '\')">' + p.emoji + (p.must ? '<span class="must-flag" data-i18n="must_flag">' + t('must_flag') + '</span>' : '') + '</div><div class="poi-body" onclick="askAbout(\'' + name + '\')"><div class="name">' + name + '</div><div class="poi-tags">' + p.tags.map(function(t) { return '<span class="t">' + t + '</span>'; }).join('') + '</div><div class="poi-meta"><span>⏱ ~' + p.dwell + 'min</span><span class="ask">' + t('poi_ask') + '</span></div></div><div style="padding:0 16px 12px;display:flex;justify-content:center"><img src="' + qrImg + '" alt="QR" style="width:60px;height:60px;border-radius:4px;border:1px solid #e0d6bf" onclick="event.stopPropagation()" title="' + LANG + '"></div></div>';
@@ -884,7 +964,7 @@ function showPoiDetail(name) {
 function generatePoiQR(poiId) {
   var qrContainer = document.getElementById('poi-qr-code');
   qrContainer.innerHTML = '';
-  var qrBase = window.location.hostname === 'localhost' ? 'http://192.168.5.171:8011' : window.location.origin;
+  var qrBase = window.location.origin;
   var url = qrBase + '/tourist?poi=' + poiId;
   new QRCode(qrContainer, {
     text: url, width: 120, height: 120,

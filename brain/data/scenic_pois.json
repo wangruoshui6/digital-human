@@ -1,89 +1,161 @@
 {
-  "_comment": "灵山胜境景区 POI 数据。从[灵山胜境 景点结构化数据集.docx]中提取，待人工核对补全。",
+  "_comment": "灵山胜境景区 POI 统一数据源（含经纬度、室内外、适老化、演艺场次与区域，供路线优化、视觉定位与 GraphRAG 共用）。",
   "pois": [
     {
       "id": "p1",
       "name": "灵山大佛",
-      "tags": ["佛教文化", "历史", "建筑"],
+      "tags": ["佛教文化", "历史", "建筑", "祈福"],
       "dwell_min": 40,
-      "must_see": true
+      "must_see": true,
+      "lng": 120.0964,
+      "lat": 31.4303,
+      "indoor": false,
+      "elderly_friendly": false,
+      "zone": "大佛核心区",
+      "show_times": []
     },
     {
       "id": "p2",
       "name": "梵宫",
-      "tags": ["建筑", "佛教文化", "艺术"],
+      "tags": ["建筑", "佛教文化", "艺术", "室内"],
       "dwell_min": 50,
-      "must_see": true
+      "must_see": true,
+      "lng": 120.1024,
+      "lat": 31.4289,
+      "indoor": true,
+      "elderly_friendly": true,
+      "zone": "梵宫演艺区",
+      "show_times": ["灵山吉祥颂（参考场次：以当日景区公告为准）"]
     },
     {
       "id": "p3",
       "name": "五印坛城",
-      "tags": ["建筑", "佛教文化", "历史"],
+      "tags": ["建筑", "佛教文化", "历史", "室内"],
       "dwell_min": 30,
-      "must_see": false
+      "must_see": false,
+      "lng": 120.1030,
+      "lat": 31.4248,
+      "indoor": true,
+      "elderly_friendly": true,
+      "zone": "藏传文化区",
+      "show_times": []
     },
     {
       "id": "p4",
       "name": "九龙灌浴",
-      "tags": ["佛教文化", "表演"],
+      "tags": ["佛教文化", "表演", "亲子"],
       "dwell_min": 25,
-      "must_see": true
+      "must_see": true,
+      "lng": 120.1001,
+      "lat": 31.4248,
+      "indoor": false,
+      "elderly_friendly": true,
+      "zone": "中心广场区",
+      "show_times": ["九龙灌浴喷泉演出（参考场次：以当日景区公告为准）"]
     },
     {
       "id": "p5",
       "name": "拈花湾",
-      "tags": ["自然风光", "禅意", "休闲", "夜景"],
+      "tags": ["自然风光", "禅意", "休闲", "夜景", "拍照"],
       "dwell_min": 90,
-      "must_see": true
+      "must_see": true,
+      "lng": 120.0765,
+      "lat": 31.4193,
+      "indoor": false,
+      "elderly_friendly": true,
+      "zone": "拈花湾禅意小镇",
+      "show_times": ["禅行灯光演艺（夜间场次以当日公告为准）"]
     },
     {
       "id": "p6",
       "name": "天下第一掌",
-      "tags": ["佛教文化", "建筑"],
+      "tags": ["佛教文化", "建筑", "祈福"],
       "dwell_min": 15,
-      "must_see": false
+      "must_see": false,
+      "lng": 120.0970,
+      "lat": 31.4295,
+      "indoor": false,
+      "elderly_friendly": true,
+      "zone": "大佛核心区",
+      "show_times": []
     },
     {
       "id": "p7",
       "name": "曼飞龙塔",
-      "tags": ["建筑", "佛教文化"],
+      "tags": ["建筑", "佛教文化", "拍照"],
       "dwell_min": 20,
-      "must_see": false
+      "must_see": false,
+      "lng": 120.0990,
+      "lat": 31.4300,
+      "indoor": false,
+      "elderly_friendly": true,
+      "zone": "大佛核心区",
+      "show_times": []
     },
     {
       "id": "p8",
       "name": "灵山博物馆",
-      "tags": ["历史", "文化", "艺术"],
+      "tags": ["历史", "文化", "艺术", "室内"],
       "dwell_min": 30,
-      "must_see": false
+      "must_see": false,
+      "lng": 120.1000,
+      "lat": 31.4230,
+      "indoor": true,
+      "elderly_friendly": true,
+      "zone": "中心广场区",
+      "show_times": []
     },
     {
       "id": "p9",
       "name": "百子戏弥勒",
-      "tags": ["佛教文化", "雕塑"],
+      "tags": ["佛教文化", "雕塑", "亲子"],
       "dwell_min": 15,
-      "must_see": false
+      "must_see": false,
+      "lng": 120.1020,
+      "lat": 31.4265,
+      "indoor": false,
+      "elderly_friendly": true,
+      "zone": "中心广场区",
+      "show_times": []
     },
     {
       "id": "p10",
       "name": "阿育王柱",
       "tags": ["历史", "佛教文化", "建筑"],
       "dwell_min": 15,
-      "must_see": false
+      "must_see": false,
+      "lng": 120.1030,
+      "lat": 31.4280,
+      "indoor": false,
+      "elderly_friendly": true,
+      "zone": "中心广场区",
+      "show_times": []
     },
     {
       "id": "p11",
       "name": "灵山花海",
-      "tags": ["自然风光", "休闲", "拍照"],
+      "tags": ["自然风光", "休闲", "拍照", "亲子"],
       "dwell_min": 30,
-      "must_see": false
+      "must_see": false,
+      "lng": 120.1030,
+      "lat": 31.4220,
+      "indoor": false,
+      "elderly_friendly": true,
+      "zone": "生态休闲区",
+      "show_times": []
     },
     {
       "id": "p12",
       "name": "禅意小镇",
-      "tags": ["休闲", "禅意", "自然风光"],
+      "tags": ["休闲", "禅意", "自然风光", "夜景"],
       "dwell_min": 45,
-      "must_see": false
+      "must_see": false,
+      "lng": 120.0775,
+      "lat": 31.4180,
+      "indoor": false,
+      "elderly_friendly": true,
+      "zone": "拈花湾禅意小镇",
+      "show_times": []
     }
   ]
 }

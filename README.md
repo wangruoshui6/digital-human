@@ -11,10 +11,19 @@
 
 | 层级 | 技术 |
 |------|------|
-| 渲染层 | [LiveTalking](https://github.com/lipku/LiveTalking) + MuseTalk（2D 图片驱动口型同步） |
-| 大脑层 | [Fay](https://github.com/xszyou/Fay) + Qwen-VL 多模态大模型 + Chroma 向量库 |
-| 管理后台 | FastAPI（后端）+ Vue3 + Element Plus + ECharts（前端） |
-| 部署 | Docker Compose |
+| 渲染层 | [LiveTalking](https://github.com/lipku/LiveTalking) + wav2lip（2D 图片驱动口型同步，支持 `/avatar/interrupt` 打断播报） |
+| 大脑层 | 自研 FastAPI（**Agentic 多工具编排**、**Hybrid BM25 + BGE-M3 + RRF 混合检索**、**轻量知识图谱 GraphRAG**、**游客画像记忆**、**SSE 流式首句起播**）+ Qwen 多模态 + ChromaDB |
+| 路线规划 | 统一 POI 坐标库 + **Haversine + 最近邻 + 2-opt 路径优化**（支持室内避雨、适老筛选、跳过已逛景点） |
+| 管理后台 | FastAPI + JWT 鉴权 + 原生 HTML + ECharts（**否定词感知与方面级情感分析** + **知识盲区告警 & FAQ 草稿飞轮**） |
+| 评测体系 | `brain/rag/evaluate.py`（支持 `dense` / `hybrid` / `hybrid+graph` 消融、拒答率、P50/P95 时延与可选 `--judge llm`） |
+| 部署 | `start.bat` 启动 Brain（8011）与管理后台（8012，已修复工作目录），LiveTalking 在 8010 |
+
+### 升级亮点（v2）
+- **Hybrid 混合检索 + 引用溯源**：`brain/rag/hybrid.py` 实现纯 Python + `jieba` BM25Okapi，与 BGE-M3 稠密向量做 RRF 融合，返回可折叠的引用来源与置信度，支持可选 Cross-Encoder 重排（`RERANK_ENABLED=1`）。
+- **轻量 GraphRAG**：`brain/rag/knowledge_graph.py` + `brain/data/scenic_kg.json` 支持雨天替代、适老无障碍、演艺场次与周边步行距离多跳推理（无需 Neo4j）。
+- **Agentic 工具编排 & 画像记忆**：`brain/agent.py` + `brain/memory.py` 自动识别“带老人/避雨/已去过/预算/语言”，复合问题单轮串联天气、空间路线、图谱与混合检索并输出 `tool_trace`。
+- **流式首句起播 & Barge-in**：新增 `POST /ask/stream`（SSE）与 `POST /avatar/interrupt`，`iter_sentences()` 按句末标点即时送推流，降低首音延迟（TTFA）。
+- **知识盲区数据飞轮**：管理端修复满意度趋势统计（严格基于 `role="user"`），新增 6 维度方面级情感与低置信度未命中告警，支持一键生成待审核 FAQ 草稿。
 
 ---
 
@@ -68,8 +77,9 @@ docker-compose up -d
 
 | 服务 | 地址 |
 |------|------|
-| 游客交互端 | http://localhost:8010 |
-| 管理后台 | http://localhost:5173 |
+| 游客交互端 | http://localhost:8011 |
+| 管理后台 | http://localhost:8012/admin |
+| 数字人渲染 | http://localhost:8010 |
 
 ---
 

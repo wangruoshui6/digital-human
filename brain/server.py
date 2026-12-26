@@ -9,13 +9,24 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, UploadFile, File, Request
+from fastapi import Depends, FastAPI, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, Response, HTMLResponse
-from pydantic import BaseModel
+from fastapi.responses import FileResponse, Response, HTMLResponse, StreamingResponse
+from pydantic import BaseModel, Field
 
 load_dotenv(Path(__file__).parent.parent / ".env")
+
+# 管理路由与 Brain 共用同一套 JWT。角色标记让知识库重建落在本进程的向量库上。
+os.environ["DIGITAL_HUMAN_ROLE"] = "brain"
+sys.path.insert(0, str(Path(__file__).parent.parent / "admin" / "backend"))
+from app.auth import ensure_default_admin, get_current_admin  # noqa: E402
+from app.database import Base, engine  # noqa: E402
+import app.models  # noqa: E402,F401  注册管理端表
+from app.models import ChatLog  # noqa: E402
+
+Base.metadata.create_all(bind=engine)
+ensure_default_admin()
 
 import dashscope
 from brain.pipeline import handle_user_input
@@ -55,6 +66,17 @@ class AskResponse(BaseModel):
     landmark: str = ""
     lat: float | None = None
     lng: float | None = None
+    citations: list[dict] = Field(default_factory=list)
+    tool_trace: list[dict] = Field(default_factory=list)
+    route_plan: dict | None = None
+    profile: dict | None = None
+    knowledge_gap: bool = False
+    confidence: str = "medium"
+    stage_timings: dict = Field(default_factory=dict)
+
+
+class InterruptRequest(BaseModel):
+    sessionid: str = ""
 
 
 class VoiceRequest(BaseModel):
@@ -62,35 +84,95 @@ class VoiceRequest(BaseModel):
     name: str = ""
 
 
+def _record_chat_log(req: AskRequest, result: dict, elapsed: float) -> None:
+    try:
+        from app.analyzer import classify_sentiment
+        from app.database import SessionLocal
+        db = SessionLocal()
+        sid = req.sessionid or "anon"
+        reply_text = result.get("reply", "")
+        gap = bool(result.get("knowledge_gap", False))
+        conf = result.get("confidence", "medium")
+        db.add(ChatLog(
+            session_id=sid, role="user", content=req.text, latency_sec=0,
+            sentiment=classify_sentiment(req.text),
+            extra={
+                "has_image": bool(req.image_base64 or req.image_path),
+                "knowledge_gap": gap,
+                "confidence": conf,
+                "intent": result.get("intent", "chat"),
+            },
+        ))
+        db.add(ChatLog(
+            session_id=sid, role="assistant", content=reply_text,
+            latency_sec=round(elapsed, 2), sentiment="neu",
+            extra={
+                "intent": result.get("intent", "chat"),
+                "delivered": result.get("delivered", False),
+                "knowledge_gap": gap,
+                "confidence": conf,
+                "tool_trace": result.get("tool_trace", []),
+                "stage_timings": result.get("stage_timings", {}),
+            },
+        ))
+        db.commit()
+        db.close()
+    except Exception:
+        pass
+
+
 @app.post("/ask", response_model=AskResponse)
 async def ask(req: AskRequest):
     t_start = __import__("time").time()
     result = handle_user_input(text=req.text, image_path=req.image_path,
                                image_base64=req.image_base64, sessionid=req.sessionid)
-
-    # 记录 ChatLog（数据大屏 + 游客报告的数据源）
-    try:
-        from app.database import SessionLocal
-        from app.models import ChatLog
-        db = SessionLocal()
-        sid = req.sessionid or "anon"
-        # 用户消息
-        db.add(ChatLog(session_id=sid, role="user", content=req.text, latency_sec=0,
-                        sentiment="neu",
-                        extra={"has_image": bool(req.image_base64 or req.image_path)}))
-        # AI 回复（简单情感判断）
-        reply_text = result.get("reply", "")
-        lat = round(__import__("time").time() - t_start, 2)
-        sent = "pos" if any(w in reply_text for w in ["欢迎","感谢","祝","高兴","期待"]) else "neu"
-        db.add(ChatLog(session_id=sid, role="assistant", content=reply_text,
-                        latency_sec=lat, sentiment=sent,
-                        extra={"intent": result.get("intent", "chat"), "delivered": result.get("delivered", False)}))
-        db.commit()
-        db.close()
-    except Exception:
-        pass  # 不影响主流程
-
+    _record_chat_log(req, result, __import__("time").time() - t_start)
     return AskResponse(**result)
+
+
+@app.post("/ask/stream")
+async def ask_stream(req: AskRequest):
+    """SSE 流式问答接口：逐 token 输出 + 首句立即送 TTS/LiveTalking + 引用溯源与耗时拆解。"""
+    import json as _json
+    from brain.pipeline import stream_user_input
+
+    def event_gen():
+        t_start = __import__("time").time()
+        final_res = None
+        for evt in stream_user_input(
+            text=req.text,
+            image_path=req.image_path,
+            image_base64=req.image_base64,
+            sessionid=req.sessionid,
+        ):
+            name = evt["event"]
+            data = evt["data"]
+            if name == "done":
+                final_res = data
+            yield f"event: {name}\ndata: {_json.dumps(data, ensure_ascii=False)}\n\n"
+        if final_res:
+            _record_chat_log(req, final_res, __import__("time").time() - t_start)
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.post("/avatar/interrupt")
+async def avatar_interrupt(req: InterruptRequest):
+    """打断当前数字人播报（Barge-in）。"""
+    from brain.adapter.livetalking_bridge import interrupt_talk
+    ok = interrupt_talk(req.sessionid)
+    return {"interrupted": ok, "sessionid": req.sessionid}
+
+
+@app.get("/api/pois")
+async def api_pois():
+    """返回统一景区 POI 列表（含坐标、室内外与适老标记）。"""
+    from brain.skills.route_recommender import list_pois
+    return {"pois": list_pois()}
 
 
 # ── Whisper 模型常驻内存（ponytail: 每次请求加载 → 启动时加载一次）──
@@ -206,7 +288,7 @@ async def speech_to_text(file: UploadFile = File(...)):
 
 
 @app.post("/avatar/voice")
-def set_voice(req: VoiceRequest):
+def set_voice(req: VoiceRequest, _: object = Depends(get_current_admin)):
     from brain.adapter.livetalking_bridge import update_voice
     update_voice(req.voice, req.name)
     return {"status": "ok", "voice": req.voice, "name": req.name or "小灵"}
@@ -414,15 +496,13 @@ async def proxy_tts(request: Request, path: str):
             return Response(content=str(e), status_code=502)
 
 
-# ── 管理后台路由 ──
-sys.path.insert(0, str(Path(__file__).parent.parent / "admin" / "backend"))
-from app.database import Base, engine  # noqa: E402
-from app.models import ChatLog, KnowledgeDoc, AvatarConfig  # noqa: E402 先加载模型
-Base.metadata.create_all(bind=engine)
+# ── 管理后台路由（与 8012 同一套鉴权；游客评分接口保持开放）──
+from app.routers import auth as admin_auth  # noqa: E402
 from app.routers import avatar as admin_avatar, dashboard, knowledge, report  # noqa: E402
-app.include_router(admin_avatar.router)
-app.include_router(dashboard.router)
-app.include_router(knowledge.router)
+app.include_router(admin_auth.router)
+app.include_router(admin_avatar.router, dependencies=[Depends(get_current_admin)])
+app.include_router(dashboard.router, dependencies=[Depends(get_current_admin)])
+app.include_router(knowledge.router, dependencies=[Depends(get_current_admin)])
 app.include_router(report.router)
 
 # ── 页面路由 ──
@@ -444,9 +524,19 @@ def guide2():
 def test_webrtc():
     return HTMLResponse((FRONTEND / "webrtc_test.html").read_text(encoding="utf-8"))
 
+_ADMIN_FRONT = Path(__file__).parent.parent / "admin" / "frontend"
+
+
 @app.get("/admin", response_class=HTMLResponse)
+@app.get("/admin/", response_class=HTMLResponse)
 def admin_page():
-    return HTMLResponse((Path(__file__).parent.parent / "admin" / "frontend" / "index.html").read_text(encoding="utf-8"))
+    return HTMLResponse((_ADMIN_FRONT / "index.html").read_text(encoding="utf-8"))
+
+
+@app.get("/login.html", response_class=HTMLResponse)
+@app.get("/admin/login.html", response_class=HTMLResponse)
+def admin_login_page():
+    return HTMLResponse((_ADMIN_FRONT / "login.html").read_text(encoding="utf-8"))
 
 # ── 景区图片 ──
 SCENIC_IMG_DIR = Path(__file__).parent.parent / "灵山胜境"
