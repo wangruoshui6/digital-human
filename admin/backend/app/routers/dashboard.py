@@ -27,7 +27,7 @@ def overview(db: Session = Depends(get_db)):
     today_sessions = len(set(l.session_id for l in today))
     week_sessions = len(set(l.session_id for l in week))
 
-    # 满意度趋势（只看AI回复的情感）
+    # 满意度趋势（严格基于游客原话与评分，隔离数字人礼貌回复，避免虚高失真）
     satisfaction = []
     for i in range(6, -1, -1):
         day0 = (now - timedelta(days=i)).replace(
@@ -37,7 +37,7 @@ def overview(db: Session = Depends(get_db)):
         day_logs = [
             l
             for l in week
-            if l.role == "assistant" and day0 <= l.created_at < day1
+            if l.role == "user" and day0 <= l.created_at < day1
         ]
         pos = sum(1 for l in day_logs if l.sentiment == "pos")
         total = max(len(day_logs), 1)
@@ -47,9 +47,16 @@ def overview(db: Session = Depends(get_db)):
             "count": len(day_logs),
         })
 
+    gap_count = sum(
+        1 for l in week
+        if l.role == "user" and isinstance(l.extra, dict)
+        and (l.extra.get("knowledge_gap") or l.extra.get("confidence") == "low")
+    )
+
     return {
         "today_count": today_sessions,
         "week_count": week_sessions,
+        "knowledge_gap_count": gap_count,
         "hot_questions": [{"question": q, "count": c} for q, c in hot],
         "satisfaction_trend": satisfaction,
     }

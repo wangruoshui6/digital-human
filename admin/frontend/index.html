@@ -77,7 +77,7 @@ input[type=file]{width:auto}
 (function () {
   var TK = 'admin_token';
   var token = localStorage.getItem(TK);
-  if (!token) { location.replace('login.html'); return; }
+  if (!token) { location.replace('/admin/login.html'); return; }
 
   var rawFetch = window.fetch.bind(window);
   window.fetch = function (url, opts) {
@@ -91,7 +91,7 @@ input[type=file]{width:auto}
     return rawFetch(url, opts).then(function (r) {
       if (r.status === 401 && !isLt) {
         localStorage.removeItem(TK);
-        location.replace('login.html');
+        location.replace('/admin/login.html');
       }
       return r;
     });
@@ -100,7 +100,7 @@ input[type=file]{width:auto}
   window.adminLogout = function () {
     localStorage.removeItem(TK);
     localStorage.removeItem('admin_username');
-    location.replace('login.html');
+    location.replace('/admin/login.html');
   };
 })();
 </script>
@@ -202,7 +202,7 @@ input[type=file]{width:auto}
             <a href="http://localhost:8010/avatar.html" target="_blank" class="btn btn-outline btn-sm">Avatar 生成</a>
             <a href="http://localhost:8010/admin.html" target="_blank" class="btn btn-outline btn-sm">LiveTalking 后台</a>
             <a href="http://localhost:8010/tts/index.html" target="_blank" class="btn btn-outline btn-sm">TTS 语音</a>
-            <a href="http://localhost:8015/" target="_blank" class="btn btn-outline btn-sm">用户端首页</a>
+            <a href="http://localhost:8011/" target="_blank" class="btn btn-outline btn-sm">用户端首页</a>
           </div>
         </div>
         <div class="card"><h3>🔄 角色替换</h3>
@@ -226,6 +226,8 @@ input[type=file]{width:auto}
       <div class="row" style="margin-top:16px"><div class="chart" id="chart-report-hourly"></div><div class="chart" id="chart-report-topic"></div></div>
     </div>
     <div class="card"><h3>智能运营建议</h3><div id="suggestions"></div></div>
+    <div class="card"><h3>方面级情感分析（6 大景区维度）</h3><div id="aspect-sentiment" style="font-size:13px;color:#555">暂无数据</div></div>
+    <div class="card" style="border-left:3px solid #ef5350"><h3>⚠️ 知识盲区告警（低置信度 / 未命中提问）</h3><div id="knowledge-gaps" style="font-size:13px;color:#555">暂无盲区告警</div><div id="gap-draft-box" style="display:none;margin-top:10px;padding:10px;border-radius:8px;background:#fff8f6;border:1px solid #f5c6cb;font-size:12px;white-space:pre-wrap"></div></div>
     <div class="card" style="border-left:3px solid #764ba2">
       <h3>🤖 AI 运营洞察 <span style="font-weight:400;font-size:12px;color:#999;margin-left:8px">（临时生成，刷新后消失）</span></h3>
       <button id="ai-summary-btn" class="btn btn-outline" onclick="loadAISummary()" style="border-color:#764ba2;color:#764ba2">✨ 生成 AI 总结</button>
@@ -369,6 +371,37 @@ async function loadReport(){
   document.getElementById('suggestions').innerHTML=(r.suggestions||[]).map(function(s,i){
     return '<div style="padding:10px 14px;margin-bottom:6px;border-radius:6px;background:'+(i===0?'#fff3e0':i===1?'#e8f5e9':'#e3f2fd')+';border-left:3px solid '+(i===0?'#ff9800':i===1?'#4caf50':'#2196f3')+';font-size:13px">💡 '+s+'</div>';
   }).join('')||'<span style="color:#888">暂无建议</span>';
+
+  // 方面级情感分析
+  var aspects=(r.aspect_sentiment||[]).filter(function(a){return a.total>0;});
+  document.getElementById('aspect-sentiment').innerHTML=aspects.length?
+    '<table style="width:100%;border-collapse:collapse"><thead><tr style="border-bottom:1px solid #eee;text-align:left"><th style="padding:6px">维度</th><th>提及数</th><th>正/中/负</th><th>综合分</th></tr></thead><tbody>'+
+    aspects.map(function(a){
+      var scColor=a.score>=75?'#2e7d32':(a.score>=50?'#ef6c00':'#c62828');
+      return '<tr style="border-bottom:1px solid #f5f5f5"><td style="padding:6px;font-weight:600">'+a.aspect+'</td><td>'+a.total+'</td><td>'+a.pos+' / '+a.neu+' / '+a.neg+'</td><td style="font-weight:700;color:'+scColor+'">'+a.score+'</td></tr>';
+    }).join('')+'</tbody></table>':'<span style="color:#888">暂无足够提及数据</span>';
+
+  // 知识盲区告警
+  var gaps=r.knowledge_gaps||[];
+  document.getElementById('knowledge-gaps').innerHTML=gaps.length?
+    gaps.map(function(g){
+      var qEsc=String(g.question).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+      return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;margin-bottom:6px;border-radius:6px;background:#fff5f5;border:1px solid #fde2e2">'+
+        '<div><b>'+qEsc+'</b> <span style="color:#c62828">('+g.count+'次)</span><div style="font-size:11px;color:#888">'+g.suggestion+(g.last_seen?' · 最近 '+g.last_seen:'')+'</div></div>'+
+        '<button class="btn btn-outline" style="padding:3px 8px;font-size:11px;white-space:nowrap" data-q="'+qEsc+'" onclick="draftGapFaq(this.dataset.q)">生成FAQ草稿</button></div>';
+    }).join(''):'<span style="color:#4caf50">✅ 近期无低置信度未命中问题</span>';
+}
+
+async function draftGapFaq(question){
+  var box=document.getElementById('gap-draft-box');
+  box.style.display='block';
+  box.textContent='正在生成待人工核实 FAQ 草稿...';
+  try{
+    var d=await(await fetch(ADMIN+'/api/report/knowledge-gap-draft',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:question})})).json();
+    box.textContent=d.draft||'生成失败';
+  }catch(e){
+    box.textContent='生成失败：'+e;
+  }
 }
 
 // ======== AI 运营洞察（打字机效果） ========

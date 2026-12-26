@@ -18,6 +18,7 @@ if _env_path.exists():
 _CLIENT = None
 _EMBEDDING_FN = None
 _COLLECTION = None
+_BM25_INDEX = None
 
 # 默认嵌入模型（中文效果最好的开源模型之一，赛题 RAG 核心）
 DEFAULT_EMBED_MODEL = "BAAI/bge-m3"
@@ -73,12 +74,65 @@ def warmup():
     print(f"[RAG] 预加载完成 ({time.time() - t0:.1f}s)", flush=True)
 
 
+def get_bm25_index(coll=None):
+    """构建/复用基于 Chroma 已入库文本的 BM25 索引（供混合检索使用）。"""
+    global _BM25_INDEX
+    # 若调用方传入自定义/mock collection，避免加载真实 BGE-M3
+    if coll is not None and coll is not _COLLECTION:
+        from brain.rag.hybrid import BM25Index
+        try:
+            raw = coll.get(include=["documents", "metadatas"])
+            if not isinstance(raw, dict):
+                return None
+            ids = raw.get("ids") or []
+            docs = raw.get("documents") or []
+            metas = raw.get("metadatas") or []
+            items = [
+                {"id": cid, "text": doc or "", "source": (meta or {}).get("source", "")}
+                for cid, doc, meta in zip(ids, docs, metas)
+                if doc
+            ]
+            return BM25Index(items) if items else None
+        except Exception:
+            return None
+    if _BM25_INDEX is not None:
+        return _BM25_INDEX
+    from brain.rag.hybrid import BM25Index
+    target = coll if coll is not None else get_collection()
+    try:
+        raw = target.get(include=["documents", "metadatas"])
+        if not isinstance(raw, dict):
+            return None
+        ids = raw.get("ids") or []
+        docs = raw.get("documents") or []
+        metas = raw.get("metadatas") or []
+        items = [
+            {
+                "id": cid,
+                "text": doc or "",
+                "source": (meta or {}).get("source", ""),
+            }
+            for cid, doc, meta in zip(ids, docs, metas)
+            if doc
+        ]
+        _BM25_INDEX = BM25Index(items) if items else None
+    except Exception:
+        _BM25_INDEX = None
+    return _BM25_INDEX
+
+
+def invalidate_bm25():
+    global _BM25_INDEX
+    _BM25_INDEX = None
+
+
 def reset_collection():
-    """清空并重建 collection（用于重新入库）。"""
-    global _COLLECTION
+    """清空并重建 collection（用于重新入库），同时清空 BM25 缓存。"""
+    global _COLLECTION, _BM25_INDEX
     try:
         _get_client().delete_collection(COLLECTION_NAME)
     except Exception:
         pass
     _COLLECTION = None
+    _BM25_INDEX = None
     return get_collection()

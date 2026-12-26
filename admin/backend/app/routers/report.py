@@ -6,11 +6,12 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.analyzer import (
-    hourly_distribution, sentiment_counts, suggestions,
-    top_keywords, topic_breakdown
+    aspect_sentiment, hourly_distribution, knowledge_gaps, sentiment_counts,
+    sentiment_from_rating, suggestions, top_keywords, topic_breakdown,
 )
+from app.auth import get_current_admin
 from app.deps import get_db
-from app.models import ChatLog
+from app.models import ChatLog, User
 
 router = APIRouter(prefix="/api/report", tags=["report"])
 
@@ -31,25 +32,30 @@ def submit_rating(req: RatingRequest, db: Session = Depends(get_db)):
         .order_by(ChatLog.id.desc())
         .first()
     )
+    sent = sentiment_from_rating(req.rating)
     if log:
         extra = dict(log.extra) if log.extra else {}
         extra["rating"] = req.rating
         extra["comment"] = req.comment
         log.extra = extra
-        # 高评分更新情感
-        if req.rating >= 4:
-            log.sentiment = "pos"
-        elif req.rating <= 2:
-            log.sentiment = "neg"
+        log.sentiment = sent
+        user_log = (
+            db.query(ChatLog)
+            .filter(ChatLog.session_id == req.session_id, ChatLog.role == "user")
+            .order_by(ChatLog.id.desc())
+            .first()
+        )
+        if user_log:
+            user_log.sentiment = sent
         db.commit()
         return {"status": "ok", "updated_id": log.id}
     # 找不到对应 session，直接创建一条评价记录
     sid = req.session_id or f"rating_{datetime.utcnow().timestamp()}"
     db.add(ChatLog(
-        session_id=sid, role="assistant",
-        content=f"游客评价: {req.rating} 星",
+        session_id=sid, role="user",
+        content=req.comment or f"游客评分 {req.rating} 星",
         latency_sec=0,
-        sentiment="pos" if req.rating >= 4 else ("neg" if req.rating <= 2 else "neu"),
+        sentiment=sentiment_from_rating(req.rating),
         extra={"rating": req.rating, "comment": req.comment, "type": "rating"},
     ))
     db.commit()
@@ -60,14 +66,15 @@ def submit_rating(req: RatingRequest, db: Session = Depends(get_db)):
 def insights(
     days: int = Query(7, ge=1, le=365),
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
 ):
     since = datetime.utcnow() - timedelta(days=days)
     logs = db.query(ChatLog).filter(ChatLog.created_at >= since).all()
     user_msgs = [l for l in logs if l.role == "user"]
     assistant_msgs = [l for l in logs if l.role == "assistant"]
 
-    # 情感分布（AI 回复）
-    sent = sentiment_counts(assistant_msgs)
+    # 情感分布：游客原话 + 游客打分，不统计数字人套话
+    sent = sentiment_counts(user_msgs)
     # 关键词（jieba 分词）
     kw = top_keywords([l.content for l in user_msgs])
     # 时段分布
@@ -83,6 +90,10 @@ def insights(
         if assistant_msgs else 0
     )
 
+    # 方面级情感与知识盲区告警
+    aspects = aspect_sentiment(user_msgs)
+    gaps = knowledge_gaps(user_msgs)
+
     return {
         "range_days": days,
         "total_interactions": len(user_msgs),
@@ -91,23 +102,47 @@ def insights(
         "sentiment_trend": sent,
         "hourly_distribution": hourly,
         "topic_breakdown": topics,
+        "aspect_sentiment": aspects,
+        "knowledge_gaps": gaps,
         "hot_questions": hot,
         "suggestions": suggestions(kw, sent),
     }
+
+
+class GapDraftRequest(BaseModel):
+    question: str
+
+
+@router.post("/knowledge-gap-draft")
+def draft_gap_faq(
+    req: GapDraftRequest,
+    _: User = Depends(get_current_admin),
+):
+    """为未命中的知识盲区问题生成待审核 FAQ 草稿（人工核对后再上传入库）。"""
+    prompt = (
+        f"你是无锡灵山胜境景区的运营编辑。游客近期提问「{req.question}」，当前知识库未命中。\n"
+        "请编写一份不超过 120 字的『待人工核实 FAQ 模板』，对于价格、时间、场次等具体数值必须用【待景区公告核实】占位，绝对不要编造。"
+    )
+    try:
+        from brain.llm_client import chat as _llm_chat
+        draft = _llm_chat(prompt)
+    except Exception as exc:
+        draft = f"问题：{req.question}\n标准回答：【待景区工作人员核实并补充】（自动草稿暂不可用：{exc}）"
+    return {"question": req.question, "draft": draft}
 
 
 @router.post("/ai-summary")
 def ai_summary(
     days: int = Query(7, ge=1, le=365),
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
 ):
     """调用 LLM 生成运营洞察总结（临时展示，刷新后消失）。"""
     since = datetime.utcnow() - timedelta(days=days)
     logs = db.query(ChatLog).filter(ChatLog.created_at >= since).all()
     user_msgs = [l for l in logs if l.role == "user"]
-    assistant_msgs = [l for l in logs if l.role == "assistant"]
 
-    sent = sentiment_counts(assistant_msgs)
+    sent = sentiment_counts(user_msgs)
     kw = top_keywords([l.content for l in user_msgs])
     topics = topic_breakdown(user_msgs)
     hourly = hourly_distribution(user_msgs)

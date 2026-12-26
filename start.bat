@@ -34,15 +34,17 @@ echo [✓] 依赖已就绪
 :: ── 检查 LiveTalking 是否在运行 ──
 echo.
 echo  ── 启动服务 ──
-echo [ℹ] 请确保 LiveTalking 已在 8010 端口运行 (start_livetalking.bat)
+echo [ℹ] 请确保 LiveTalking 已在 8010 端口运行
+echo [ℹ] 使用 cosyvoice:kun 音色时需先启动 CosyVoice 服务 (8091):
+echo     python admin/backend/cosyvoice_server.py
 
 :: ── 启动 Brain (port 8011) ──
 echo [⏳] 启动 Brain 服务 (8011)...
 start "灵山-Brain" cmd /k "cd /d "%~dp0" && python -m uvicorn brain.server:app --host 0.0.0.0 --port 8011 --reload"
 
-:: ── 启动 Admin (port 8012) ──
+:: ── 启动 Admin (port 8012，必须在 admin\backend 下启动以正确导入 app.*) ──
 echo [⏳] 启动 Admin 服务 (8012)...
-start "灵山-Admin" cmd /k "cd /d "%~dp0" && python -m uvicorn admin.backend.app.main:app --host 0.0.0.0 --port 8012 --reload"
+start "灵山-Admin" cmd /k "cd /d "%~dp0admin\backend" && python -m uvicorn app.main:app --host 0.0.0.0 --port 8012 --reload"
 
 :: ── 等待启动 ──
 timeout /t 4 /nobreak >nul

@@ -62,6 +62,136 @@ def top_keywords(messages: list[str], n: int = 15) -> list[dict]:
     ]
 
 
+# 游客原话情感（含否定词反转）。只看游客自己说的话，不看数字人回复里的“欢迎/感谢”。
+_POS_WORDS = (
+    "好看", "漂亮", "喜欢", "满意", "不错", "感谢", "谢谢", "太棒", "很棒",
+    "方便", "清晰", "好玩", "值得", "开心", "惊喜", "很赞", "太赞", "实惠", "震撼",
+)
+_NEG_WORDS = (
+    "不好", "失望", "太贵", "好贵", "贵死", "坑", "差评", "听不懂", "答非所问",
+    "排好久", "排太久", "垃圾", "难用", "投诉", "生气", "糟糕", "讨厌", "骗人",
+    "态度差", "太吵", "无聊", "后悔", "不值", "差劲",
+)
+_NEGATION_PREFIXES = ("不算", "不怎么", "不是特别", "不是很", "并不", "不太", "一点也不", "没有", "不")
+
+
+def classify_sentiment(text: str) -> str:
+    """否定词感知的情感分类（pos / neu / neg）。
+
+    正确处理如“票价不算贵”→ pos、“一点也不好玩”→ neg、“不是很满意”→ neg。
+    """
+    if not text:
+        return "neu"
+
+    pos_hits = 0
+    neg_hits = 0
+
+    for w in ("太贵", "好贵", "贵", "坑", "差", "吵", "无聊", "难用", "糟糕", "失望", "差评", "投诉", "生气", "后悔", "不值", "听不懂", "答非所问", "排太久", "排好久", "垃圾", "骗人", "态度差", "差劲"):
+        idx = text.find(w)
+        if idx == -1:
+            continue
+        prefix = text[max(0, idx - 4) : idx]
+        # 跳过“不贵”被“贵”命中但实际是否定的情况
+        if any(prefix.endswith(neg) for neg in ("不算", "并不", "不太", "不")):
+            if w in ("贵", "坑", "差", "吵", "无聊", "难用", "贵死"):
+                pos_hits += 1
+            else:
+                neg_hits += 1
+        else:
+            neg_hits += 1
+
+    for w in _POS_WORDS:
+        idx = text.find(w)
+        if idx == -1:
+            continue
+        prefix = text[max(0, idx - 4) : idx]
+        if any(prefix.endswith(neg) for neg in _NEGATION_PREFIXES):
+            neg_hits += 1
+        else:
+            pos_hits += 1
+
+    # 显式负面短语兜底（避免“不好”被“好”误算）
+    if "不好" in text or "一点也不好玩" in text or "不太好看" in text:
+        neg_hits += 2
+
+    if neg_hits > pos_hits:
+        return "neg"
+    if pos_hits > neg_hits:
+        return "pos"
+    if neg_hits > 0 and pos_hits > 0:
+        return "neg"
+    return "neu"
+
+
+_ASPECT_KEYWORDS = {
+    "门票价格": ("门票", "票价", "价格", "多少钱", "半价", "联票", "收费", "贵", "值"),
+    "讲解质量": ("讲解", "导游", "数字人", "回答", "听不懂", "答非所问", "准确", "声音"),
+    "路线交通": ("路线", "怎么去", "公交", "地铁", "停车", "观光车", "导航", "走"),
+    "排队等待": ("排队", "人多", "拥挤", "等太久", "排好久", "慢", "卡顿"),
+    "餐饮住宿": ("吃饭", "素斋", "餐厅", "美食", "酒店", "住宿", "茶"),
+    "环境设施": ("环境", "风景", "卫生", "厕所", "无障碍", "电梯", "拍照", "好看", "震撼"),
+}
+
+
+def aspect_sentiment(logs: list) -> list[dict]:
+    """方面级情感统计：分别计算 6 个景区维度的正/中/负占比与得分。"""
+    results: list[dict] = []
+    for aspect, keywords in _ASPECT_KEYWORDS.items():
+        matched = [l for l in logs if any(k in (getattr(l, "content", "") or "") for k in keywords)]
+        if not matched:
+            results.append({"aspect": aspect, "total": 0, "pos": 0, "neu": 0, "neg": 0, "score": None})
+            continue
+        pos = sum(1 for l in matched if (getattr(l, "sentiment", "") or classify_sentiment(l.content)) == "pos")
+        neg = sum(1 for l in matched if (getattr(l, "sentiment", "") or classify_sentiment(l.content)) == "neg")
+        neu = len(matched) - pos - neg
+        score = round((pos * 1.0 + neu * 0.5) / len(matched) * 100, 1)
+        results.append({
+            "aspect": aspect,
+            "total": len(matched),
+            "pos": pos,
+            "neu": max(0, neu),
+            "neg": neg,
+            "score": score,
+        })
+    results.sort(key=lambda x: (-x["total"], x["aspect"]))
+    return results
+
+
+def knowledge_gaps(user_logs: list, limit: int = 10) -> list[dict]:
+    """聚合低置信度 / 知识库未命中的游客提问，驱动后台知识库迭代闭环。"""
+    counter: Counter[str] = Counter()
+    latest_ts: dict[str, str] = {}
+    for l in user_logs:
+        extra = getattr(l, "extra", None) or {}
+        is_gap = bool(extra.get("knowledge_gap")) or extra.get("confidence") == "low"
+        if not is_gap:
+            continue
+        q = (getattr(l, "content", "") or "").strip()
+        if not q:
+            continue
+        counter[q] += 1
+        ts = getattr(l, "created_at", None)
+        if ts:
+            latest_ts[q] = ts.strftime("%m-%d %H:%M")
+    return [
+        {
+            "question": q,
+            "count": c,
+            "last_seen": latest_ts.get(q, ""),
+            "suggestion": "建议在知识库补充对应说明文档并点击『重建索引』",
+        }
+        for q, c in counter.most_common(limit)
+    ]
+
+
+def sentiment_from_rating(rating: int) -> str:
+    if rating >= 4:
+        return "pos"
+    if rating <= 2:
+        return "neg"
+    return "neu"
+
+
 def sentiment_counts(logs: list) -> dict:
     """统计 AI 回复的情感分布。"""
     pos = sum(1 for l in logs if getattr(l, "sentiment", "") == "pos")

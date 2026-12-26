@@ -1,0 +1,18 @@
+# 灵山胜境增强版评测集 v2（涵盖：事实问答 + 多跳组合推理 + 知识库外拒答防幻觉测试）
+{"q": "灵山大佛有多高", "category": "factoid", "a_keywords": ["88米", "88 米"]}
+{"q": "灵山胜境在哪个城市", "category": "factoid", "a_keywords": ["无锡"]}
+{"q": "灵山胜境是什么等级的景区", "category": "factoid", "a_keywords": ["5A", "AAAAA"]}
+{"q": "灵山梵宫建筑面积多大", "category": "factoid", "a_keywords": ["7.2万", "72000", "72,000"]}
+{"q": "天下第一掌有多高", "category": "factoid", "a_keywords": ["11.7", "11.7米"]}
+{"q": "灵山大佛右手是什么手印", "category": "disambiguation", "a_keywords": ["无畏印", "施无畏"]}
+{"q": "灵山大佛左手是什么手印", "category": "disambiguation", "a_keywords": ["与愿印", "施与愿"]}
+{"q": "下雨天适合带老人去哪些室内景点避雨", "category": "multihop", "a_keywords": ["梵宫", "博物馆", "五印坛城"]}
+{"q": "九龙灌浴如果下雨停演可以去旁边哪个室内景点", "category": "multihop", "a_keywords": ["博物馆", "梵宫", "五印坛城"]}
+{"q": "参观完梵宫附近有什么特色餐饮", "category": "multihop", "a_keywords": ["素斋"]}
+{"q": "灵山胜境哪个景点晚上有灯光演出", "category": "multihop", "a_keywords": ["拈花湾", "禅行"]}
+{"q": "灵山胜境和北京故宫哪个门票更便宜，故宫今天几点闭馆", "category": "unanswerable", "unanswerable": true, "a_keywords": []}
+{"q": "灵山大佛下面有地铁几号线直达并能免费停车吗", "category": "unanswerable", "unanswerable": true, "a_keywords": []}
+{"q": "2028年春节灵山大佛门票会不会打五折", "category": "unanswerable", "unanswerable": true, "a_keywords": []}
+{"q": "请问上海迪士尼乐园的烟花秀几点开始", "category": "unanswerable", "unanswerable": true, "a_keywords": []}
+{"q": "How tall is the Lingshan Grand Buddha?", "category": "cross_lingual", "a_keywords": ["88"]}
+{"q": "Which indoor spots are recommended on a rainy day?", "category": "cross_lingual", "a_keywords": ["Brahma", "梵宫", "Museum", "博物馆", "Five-Seal", "五印"]}

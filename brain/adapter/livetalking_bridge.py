@@ -10,6 +10,7 @@ from pathlib import Path
 import requests
 
 _ACTIVE_CONFIG: dict | None = None
+_LOCAL_NO_PROXY = {"http": None, "https": None}
 
 
 def _get_active_voice() -> str:
@@ -41,14 +42,16 @@ def send_text(text: str, sessionid: str) -> bool:
         clone_name = voice.replace('cosyvoice:', '')
         try:
             r = requests.post('http://127.0.0.1:8091/v1/audio/speech',
-                              json={'input': text, 'voice': clone_name}, timeout=60)
+                              json={'input': text, 'voice': clone_name}, timeout=60,
+                              proxies=_LOCAL_NO_PROXY)
             if r.status_code != 200:
                 print(f"[BRIDGE] TTS 失败 ({clone_name}): {r.status_code}", flush=True)
                 return False
             print(f"[BRIDGE] TTS 完成 ({clone_name}): {len(r.content)} bytes", flush=True)
             files = {'file': ('tts.wav', r.content, 'audio/wav')}
             r2 = requests.post(f"{_base_url()}/humanaudio",
-                               data={'sessionid': sessionid}, files=files, timeout=15)
+                               data={'sessionid': sessionid}, files=files, timeout=15,
+                               proxies=_LOCAL_NO_PROXY)
             if r2.status_code != 200:
                 print(f"[BRIDGE] /humanaudio 失败: {r2.status_code}", flush=True)
                 return False
@@ -58,18 +61,34 @@ def send_text(text: str, sessionid: str) -> bool:
             print(f"[BRIDGE] 异常: {e}", flush=True)
             return False
 
-    # edge-tts 音色走 LiveTalking
+    # edge-tts / QwenTTS 音色走 LiveTalking（同时传 voice 与 ref_file 兼容不同版本）
     try:
         r = requests.post(f"{_base_url()}/human",
             json={'text': text, 'type': 'echo', 'sessionid': sessionid,
-                  'tts': {'ref_file': voice}},
-            timeout=10)
+                  'tts': {'voice': voice, 'ref_file': voice}},
+            timeout=10, proxies=_LOCAL_NO_PROXY)
         ok = r.status_code == 200 and r.json().get("code", -1) == 0
         if not ok:
             print(f"[SEND] /human 失败: {r.status_code} {r.text[:200]}", flush=True)
         return ok
     except Exception as e:
         print(f"[SEND] 异常: {e}", flush=True)
+        return False
+
+
+def interrupt_talk(sessionid: str) -> bool:
+    """打断当前数字人播报（Barge-in），避免游客新提问与旧语音重叠。"""
+    if not sessionid:
+        return False
+    try:
+        r = requests.post(
+            f"{_base_url()}/interrupt_talk",
+            json={"sessionid": sessionid},
+            timeout=3,
+            proxies=_LOCAL_NO_PROXY,
+        )
+        return r.status_code == 200
+    except Exception:
         return False
 
 
